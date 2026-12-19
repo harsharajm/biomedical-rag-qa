@@ -1,0 +1,8 @@
+pandas          # read the dataset files
+pyarrow         # pandas needs this to read .parquet
+numpy           # vectors and similarity scores
+rank-bm25       # keyword search (BM25)
+sentence-transformers  # embedding model for meaning-based search
+openai          # client library; OpenRouter uses the same protocol
+python-dotenv   # loads the API key from .env
+streamlit       # small web demo
