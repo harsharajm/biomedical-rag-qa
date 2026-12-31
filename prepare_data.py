@@ -9,6 +9,7 @@ Run:  python prepare_data.py
 """
 import ast
 import json
+import ssl
 import urllib.request
 from pathlib import Path
 
@@ -33,7 +34,14 @@ def download():
         path = DATA_DIR / name
         if not path.exists():
             print(f"Downloading {name} ...")
-            urllib.request.urlretrieve(url, path)
+            # certifi's certificates avoid SSL errors on some macOS Python builds.
+            try:
+                import certifi
+                context = ssl.create_default_context(cafile=certifi.where())
+            except ImportError:
+                context = None
+            with urllib.request.urlopen(url, context=context) as resp, open(path, "wb") as f:
+                f.write(resp.read())
 
 
 def main():

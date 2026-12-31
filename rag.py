@@ -3,7 +3,7 @@
     Retrieve  ->  BM25Retriever    (keyword match)
                   DenseRetriever   (meaning match, using embeddings)
                   HybridRetriever  (both, merged with Reciprocal Rank Fusion)
-    Generate  ->  generate_answer  (an LLM, via OpenRouter, writes an answer citing the passages)
+    Generate  ->  generate_answer  (an LLM, via Ollama or OpenRouter, writes an answer citing the passages)
 
 Every other script imports from here, so the evaluation measures exactly
 the same code the demo runs.
@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 from dotenv import load_dotenv
 
-load_dotenv()  # reads OPENROUTER_API_KEY (and optionally OPENROUTER_MODEL) from .env
+load_dotenv()  # reads OLLAMA_MODEL or OPENROUTER_API_KEY (and optional model ids) from .env
 
 PASSAGES_FILE = Path("data/passages_clean.parquet")
 EMBEDDINGS_FILE = Path("index/embeddings.npy")
@@ -110,9 +110,15 @@ def load_retrievers():
 
 # ---------------------------------------------------------------- Generate
 
-# OpenRouter gives one API for many LLMs. Any model id from openrouter.ai/models
-# works here; ids ending in ":free" cost nothing but have rate limits.
-LLM_MODEL = os.getenv("OPENROUTER_MODEL", "google/gemma-4-31b-it:free")
+# Two ways to run the LLM, both through the OpenAI protocol:
+#   Ollama (local, free):  set OLLAMA_MODEL, e.g. OLLAMA_MODEL=ministral-3:14b
+#   OpenRouter (cloud):    set OPENROUTER_API_KEY (and optionally OPENROUTER_MODEL)
+# If OLLAMA_MODEL is set, Ollama is used.
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL")
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1")
+# Any model id from openrouter.ai/models works; ids ending in ":free" cost nothing but have rate limits.
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "google/gemma-4-31b-it:free")
+LLM_MODEL = OLLAMA_MODEL or OPENROUTER_MODEL
 
 SYSTEM_PROMPT = (
     "You answer biomedical questions for researchers using only the numbered "
@@ -133,31 +139,37 @@ def generate_answer(question, passages):
     """
     import openai
 
-    api_key = os.getenv("OPENROUTER_API_KEY")
-    if not api_key:
-        raise LLMUnavailable("No API key. Put OPENROUTER_API_KEY=... in a .env file.")
+    if OLLAMA_MODEL:
+        client = openai.OpenAI(base_url=OLLAMA_BASE_URL, api_key="ollama")  # Ollama ignores the key
+        provider = "Ollama"
+    else:
+        api_key = os.getenv("OPENROUTER_API_KEY")
+        if not api_key:
+            raise LLMUnavailable("No LLM configured. Set OLLAMA_MODEL, or put OPENROUTER_API_KEY=... in .env.")
+        # OpenRouter speaks the same protocol as OpenAI, so the openai library works
+        # once we point it at OpenRouter's address.
+        client = openai.OpenAI(base_url="https://openrouter.ai/api/v1", api_key=api_key)
+        provider = "OpenRouter"
 
     numbered = "\n\n".join(
         f"[{n}] (PubMed {pid}) {text}" for n, (pid, text) in enumerate(passages, start=1)
     )
-    # OpenRouter speaks the same protocol as OpenAI, so the openai library works
-    # once we point it at OpenRouter's address.
-    client = openai.OpenAI(base_url="https://openrouter.ai/api/v1", api_key=api_key)
     try:
         response = client.chat.completions.create(
             model=LLM_MODEL,
             max_tokens=1000,
+            temperature=0,
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": f"Passages:\n\n{numbered}\n\nQuestion: {question}"},
             ],
         )
     except (openai.AuthenticationError, openai.PermissionDeniedError):
-        raise LLMUnavailable("OpenRouter rejected the API key. Check OPENROUTER_API_KEY in .env.")
+        raise LLMUnavailable(f"{provider} rejected the request. Check the API key or model.")
     except openai.RateLimitError:
         raise LLMUnavailable("Rate limited (free models allow only a few requests a minute). Try again shortly.")
     except openai.NotFoundError:
-        raise LLMUnavailable(f"Model '{LLM_MODEL}' not found. Pick another id from openrouter.ai/models.")
+        raise LLMUnavailable(f"Model '{LLM_MODEL}' not found on {provider}. For Ollama run: ollama pull {LLM_MODEL}")
     except openai.APIConnectionError:
-        raise LLMUnavailable("Couldn't reach OpenRouter. Check your internet connection.")
+        raise LLMUnavailable(f"Couldn't reach {provider}. For Ollama, start it with: ollama serve")
     return response.choices[0].message.content

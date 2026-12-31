@@ -1,0 +1,10 @@
+# Inputs for the evaluation lock file. Regenerate the lock with:
+#   uv pip compile requirements-eval.in --python-version 3.12 --python-platform aarch64-apple-darwin -o requirements-eval.txt
+ragas==0.4.4
+sentence-transformers
+rank-bm25
+pandas
+pyarrow
+numpy
+openai
+python-dotenv

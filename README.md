@@ -12,13 +12,14 @@ A general LLM hasn't memorised 28,000 research abstracts, and when it doesn't kn
 
 300 test questions from [BioASQ](http://bioasq.org/), a biomedical QA benchmark where experts marked which abstracts answer each question (6.6 marked abstracts per question on average).
 
-| Retriever | Hit@5 | Recall@10 | MRR@10 | ms/query |
-|---|---|---|---|---|
-| BM25 (keyword) | 0.880 | 0.653 | 0.773 | 122 |
-| Dense (embeddings) | 0.797 | 0.537 | 0.672 | 13 |
-| **Hybrid (BM25 + dense, RRF)** | **0.900** | **0.679** | **0.789** | 142 |
+| Retriever | Hit@5 | P@5 | R@5 | Recall@10 | MRR@10 | ms/query |
+|---|---|---|---|---|---|---|
+| BM25 (keyword) | 0.880 | 0.474 | 0.522 | 0.653 | 0.773 | 150 |
+| Dense (embeddings) | 0.797 | 0.379 | 0.421 | 0.537 | 0.672 | 18 |
+| **Hybrid (BM25 + dense, RRF)** | **0.900** | **0.487** | **0.541** | **0.679** | **0.789** | 171 |
 
 - **Hit@5**: did at least one expert-marked abstract make the top 5?
+- **P@5 / R@5**: what fraction of the top 5 is expert-marked / what fraction of the expert-marked abstracts made the top 5?
 - **Recall@10**: what fraction of the expert-marked abstracts made the top 10?
 - **MRR@10**: how high was the first correct abstract? (1 = always first)
 
@@ -50,6 +51,8 @@ flowchart LR
 | `build_index.py` | Embeds every abstract once and saves the vectors (the slow, offline step) |
 | `rag.py` | The pipeline: three retrievers + the answer-generation call. Everything else imports this |
 | `evaluate.py` | Scores each retriever on the test questions and writes `results.md` |
+| `evaluate_answers.py` | Generates answers with a local Ollama model and grades them with RAGAS; writes `results/` |
+| `run_eval.sh` | One command for the whole answer evaluation on macOS/Linux |
 | `ask.py` | Ask one question from the command line |
 | `app.py` | Streamlit web demo |
 
@@ -77,11 +80,23 @@ python ask.py "Is the protein Papilin secreted?" --no-llm   # retrieval only
 streamlit run app.py
 ```
 
+## Evaluate the answers (RAGAS + Ollama)
+
+Grades generated answers on 50 test questions with four [RAGAS](https://docs.ragas.io) metrics: faithfulness, answer relevancy, context precision and context recall. A local [Ollama](https://ollama.com) model both writes the answers and judges them, so no API key is needed. It also reports retrieval precision/recall against the gold abstracts, and token F1 / ROUGE-L against the reference answers.
+
+On a Mac (Apple Silicon, 16 GB+ for a 14B model) with [uv](https://docs.astral.sh/uv/) and Ollama installed and running:
+
+```bash
+OLLAMA_MODEL=ministral-3:14b ./run_eval.sh --n 2   # smoke test, a few minutes
+OLLAMA_MODEL=ministral-3:14b ./run_eval.sh         # 50 questions, a few hours; resumes if stopped
+```
+
+Results go to `results/summary.md`, with every answer and score in `results/*.jsonl`. Set `JUDGE_MODEL` to judge with a different model than the one that answers.
+
 ## Next steps
 
 - Try a biomedical embedding model (e.g. one trained on PubMed) to see if dense retrieval catches up with BM25.
 - Add a cross-encoder re-ranker on the hybrid top 20.
-- Evaluate the answers too, not just retrieval: check faithfulness (is every claim supported by a cited abstract?) with an LLM judge.
 
 ## Data
 
