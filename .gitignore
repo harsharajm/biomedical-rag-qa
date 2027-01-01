@@ -1,6 +1,7 @@
 .venv/
 __pycache__/
 .env
-data/
-index/
+# raw downloads; prepare_data.py regenerates them. The cleaned files the retriever needs are committed.
+data/passages.parquet
+data/questions.parquet
 .Modelfile.tmp

@@ -1,0 +1,14 @@
+{
+  "finished_utc": "2026-12-31T18:08:50+00:00",
+  "questions_requested": 100,
+  "questions_scored": 100,
+  "top_k": 5,
+  "generator_model": "ministral-3-3b-ctx8192",
+  "judge_model": "ministral-3-3b-ctx8192",
+  "ragas_version": "0.4.4",
+  "python": "3.12.16",
+  "machine": "Windows AMD64",
+  "generation_seconds": 1507,
+  "scoring_seconds": 18378,
+  "wall_seconds_this_run": 19946
+}
